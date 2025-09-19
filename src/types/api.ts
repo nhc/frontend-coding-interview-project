@@ -16,3 +16,12 @@ export type ApiResponse<T> = {
   timestamp: string
 }
 
+export type TitleSuggestionRequest = {
+  title: string
+  description: string
+  tags: string[]
+}
+
+export type TitleSuggestionResponse = {
+  suggestions: string[]
+}

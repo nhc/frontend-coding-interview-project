@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { ApiResponse, Video } from "@/types/api"
+import { queryKeys } from "@/lib/query-keys"
 
 const fetchVideos = async (): Promise<Video[]> => {
   const response = await fetch(`${import.meta.env.VITE_API_URL}/api/videos`)
@@ -13,7 +14,7 @@ const fetchVideos = async (): Promise<Video[]> => {
 
 export const useVideos = () => {
   return useQuery({
-    queryKey: ["videos"],
+    queryKey: queryKeys.videos.lists(),
     queryFn: fetchVideos,
   })
 }

@@ -1,6 +1,7 @@
-import { useEffect } from "react"
-import { X } from "lucide-react"
+import { useEffect, useState, memo, useCallback } from "react"
+import { X, Sparkles, Copy, Check } from "lucide-react"
 import { useVideo } from "@/hooks/use-video"
+import { useTitleSuggestions } from "@/hooks/use-title-suggestions"
 import { formatDuration } from "@/lib/utils"
 
 interface VideoModalProps {
@@ -8,8 +9,14 @@ interface VideoModalProps {
   onClose: () => void
 }
 
-export function VideoModal({ videoId, onClose }: VideoModalProps) {
+export const VideoModal = memo(function VideoModal({
+  videoId,
+  onClose,
+}: VideoModalProps) {
   const { data: video, isLoading, error } = useVideo(videoId)
+  const titleSuggestionsMutation = useTitleSuggestions()
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
 
   // Handle ESC key
   useEffect(() => {
@@ -29,8 +36,38 @@ export function VideoModal({ videoId, onClose }: VideoModalProps) {
     }
   }, [])
 
-  const handleBackdropClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) onClose()
+  const handleBackdropClick = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.target === e.currentTarget) onClose()
+    },
+    [onClose]
+  )
+
+  const handleSuggestTitles = () => {
+    if (!video) return
+
+    titleSuggestionsMutation.mutate(
+      {
+        title: video.title,
+        description: video.description,
+        tags: video.tags,
+      },
+      {
+        onSuccess: () => {
+          setShowSuggestions(true)
+        },
+      }
+    )
+  }
+
+  const handleCopyTitle = async (title: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(title)
+      setCopiedIndex(index)
+      setTimeout(() => setCopiedIndex(null), 2000)
+    } catch (error) {
+      console.error("Failed to copy title:", error)
+    }
   }
 
   if (isLoading) {
@@ -102,9 +139,28 @@ export function VideoModal({ videoId, onClose }: VideoModalProps) {
           <div className="p-6">
             <div className="space-y-6">
               <div className="space-y-4">
-                <h1 className="text-2xl font-bold text-gray-900 leading-tight">
-                  {video.title}
-                </h1>
+                <div className="flex items-start justify-between gap-4">
+                  <h1 className="text-2xl font-bold text-gray-900 leading-tight flex-1">
+                    {video.title}
+                  </h1>
+                  <button
+                    onClick={handleSuggestTitles}
+                    disabled={titleSuggestionsMutation.isPending}
+                    className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-500 to-blue-500 text-white rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed font-medium text-sm"
+                  >
+                    {titleSuggestionsMutation.isPending ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                        Generating...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={16} />
+                        Suggest Titles
+                      </>
+                    )}
+                  </button>
+                </div>
 
                 <div className="flex items-center space-x-4 text-sm">
                   <div className="flex items-center space-x-2 bg-gray-50 px-3 py-1.5 rounded-full">
@@ -135,12 +191,80 @@ export function VideoModal({ videoId, onClose }: VideoModalProps) {
                     </span>
                   ))}
                 </div>
-              </div>
 
+                {/* Title Suggestions Section */}
+                {(showSuggestions || titleSuggestionsMutation.isPending) && (
+                  <div className="mt-6 p-4 bg-gradient-to-r from-purple-50 to-blue-50 border border-purple-200 rounded-lg">
+                    <div className="flex items-center gap-2 mb-4">
+                      <Sparkles size={18} className="text-purple-600" />
+                      <h3 className="text-lg font-semibold text-gray-900">
+                        AI-Generated Title Suggestions
+                      </h3>
+                    </div>
+
+                    {titleSuggestionsMutation.isPending && (
+                      <div className="flex items-center gap-3 text-gray-600">
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-purple-500"></div>
+                        <span>Generating creative title suggestions...</span>
+                      </div>
+                    )}
+
+                    {titleSuggestionsMutation.isError && (
+                      <div className="text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">
+                        <p className="font-medium">
+                          Failed to generate suggestions
+                        </p>
+                        <p className="text-sm mt-1">
+                          {titleSuggestionsMutation.error?.message ||
+                            "Please try again later."}
+                        </p>
+                      </div>
+                    )}
+
+                    {titleSuggestionsMutation.isSuccess &&
+                      titleSuggestionsMutation.data && (
+                        <div className="space-y-3">
+                          {titleSuggestionsMutation.data.suggestions.map(
+                            (suggestion, index) => (
+                              <div
+                                key={index}
+                                className="flex items-center gap-3 p-3 bg-white border border-gray-200 rounded-lg hover:border-purple-300 transition-colors"
+                              >
+                                <div className="flex-1">
+                                  <p className="text-gray-900 font-medium leading-relaxed">
+                                    {suggestion}
+                                  </p>
+                                </div>
+                                <button
+                                  onClick={() =>
+                                    handleCopyTitle(suggestion, index)
+                                  }
+                                  className="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-purple-600 hover:text-purple-700 hover:bg-purple-50 rounded-md transition-colors"
+                                >
+                                  {copiedIndex === index ? (
+                                    <>
+                                      <Check size={14} />
+                                      Copied!
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy size={14} />
+                                      Copy
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
   )
-}
+})

@@ -1,3 +1,5 @@
+import { useState, useEffect, memo } from "react"
+import { useWindowVirtualizer } from "@tanstack/react-virtual"
 import { VideoCard } from "@/components/video-card"
 import { VideoGridSkeleton } from "@/components/video-card-skeleton"
 import type { Video } from "@/types/api"
@@ -8,7 +10,50 @@ interface VideoGridProps {
   error: Error | null
 }
 
-export function VideoGrid({ videos, isLoading, error }: VideoGridProps) {
+export const VideoGrid = memo(function VideoGrid({
+  videos,
+  isLoading,
+  error,
+}: VideoGridProps) {
+  const [columnsCount, setColumnsCount] = useState(4)
+
+  // Calculate number of columns based on screen size
+  const getColumnsCount = () => {
+    if (typeof window === "undefined") return 4 // SSR fallback
+    const width = window.innerWidth
+    if (width >= 1280) return 4 // xl
+    if (width >= 1024) return 3 // lg
+    if (width >= 640) return 2 // sm
+    return 1 // base
+  }
+
+  // Update columns count on window resize
+  useEffect(() => {
+    const updateColumns = () => {
+      setColumnsCount(getColumnsCount())
+    }
+
+    updateColumns() // Set initial value
+    window.addEventListener("resize", updateColumns)
+
+    return () => window.removeEventListener("resize", updateColumns)
+  }, [])
+
+  const rowsCount = Math.ceil(videos.length / columnsCount)
+
+  const rowVirtualizer = useWindowVirtualizer({
+    count: rowsCount,
+    estimateSize: () => 320, // Estimated height of each row (card height + gap)
+    overscan: 2, // Render 2 extra rows above and below visible area
+    measureElement: (element: Element | null) => {
+      return element?.getBoundingClientRect().height ?? 320
+    },
+  })
+
+  // Recalculate when columns change
+  useEffect(() => {
+    rowVirtualizer.measure()
+  }, [columnsCount, rowVirtualizer])
   if (isLoading) return <VideoGridSkeleton count={50} />
 
   if (error) {
@@ -48,19 +93,49 @@ export function VideoGrid({ videos, isLoading, error }: VideoGridProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 p-1">
-      {videos.map((video, index) => (
-        <div
-          key={video.id}
-          className="animate-in fade-in-0 slide-in-from-bottom-4"
-          style={{
-            animationDelay: `${Math.min(index * 50, 500)}ms`,
-            animationFillMode: "both",
-          }}
-        >
-          <VideoCard video={video} />
-        </div>
-      ))}
+    <div
+      style={{
+        height: `${rowVirtualizer.getTotalSize()}px`,
+        width: "100%",
+        position: "relative",
+      }}
+    >
+      {rowVirtualizer.getVirtualItems().map(virtualRow => {
+        const startIndex = virtualRow.index * columnsCount
+        const endIndex = Math.min(startIndex + columnsCount, videos.length)
+        const rowVideos = videos.slice(startIndex, endIndex)
+
+        return (
+          <div
+            key={virtualRow.key}
+            data-index={virtualRow.index}
+            ref={rowVirtualizer.measureElement}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: "100%",
+              height: `${virtualRow.size}px`,
+              transform: `translateY(${virtualRow.start}px)`,
+            }}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 p-1 h-full">
+              {rowVideos.map((video, index) => (
+                <div
+                  key={video.id}
+                  className="animate-in fade-in-0 slide-in-from-bottom-4"
+                  style={{
+                    animationDelay: `${Math.min((startIndex + index) * 50, 500)}ms`,
+                    animationFillMode: "both",
+                  }}
+                >
+                  <VideoCard video={video} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
-}
+})

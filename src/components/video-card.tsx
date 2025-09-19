@@ -1,52 +1,35 @@
+import { memo } from "react"
 import { Link } from "react-router-dom"
 import type { Video } from "@/types/api"
-import { formatDuration } from "@/lib/utils"
+import { formatDuration, formatViews, formatDate } from "@/lib/utils"
+import { useVideoPrefetch } from "@/hooks/use-video-prefetch"
 
 interface VideoCardProps {
   video: Video
 }
 
-const formatViews = (views: number): string => {
-  if (views >= 1_000_000) {
-    return `${(views / 1_000_000).toFixed(1)}M views`
-  } else if (views >= 1_000) {
-    return `${(views / 1_000).toFixed(1)}K views`
-  } else {
-    return `${views} views`
+export const VideoCard = memo(function VideoCard({ video }: VideoCardProps) {
+  const { prefetchVideoOnHover } = useVideoPrefetch()
+
+  const handleMouseEnter = () => {
+    prefetchVideoOnHover(video.id)
   }
-}
 
-const formatDate = (dateString: string): string => {
-  const date = new Date(dateString)
-  const now = new Date()
-  const diffInDays = Math.floor(
-    (now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24)
-  )
-
-  if (diffInDays === 0) {
-    return "Today"
-  } else if (diffInDays === 1) {
-    return "1 day ago"
-  } else if (diffInDays < 30) {
-    return `${diffInDays} days ago`
-  } else if (diffInDays < 365) {
-    const months = Math.floor(diffInDays / 30)
-    return months === 1 ? "1 month ago" : `${months} months ago`
-  } else {
-    const years = Math.floor(diffInDays / 365)
-    return years === 1 ? "1 year ago" : `${years} years ago`
-  }
-}
-
-export function VideoCard({ video }: VideoCardProps) {
   return (
-    <Link to={`/videos/${video.id}`} className="group cursor-pointer block">
+    <Link
+      to={`/videos/${video.id}`}
+      className="group cursor-pointer block"
+      onMouseEnter={handleMouseEnter}
+    >
       <div className="bg-white rounded-xl shadow-sm border border-gray-200/50 overflow-hidden transition-all duration-300 group-hover:shadow-lg group-hover:shadow-blue-500/10 group-hover:-translate-y-1 group-hover:border-blue-200">
         <div className="relative overflow-hidden bg-gradient-to-br from-gray-100 to-gray-200">
           <img
             src={video.thumbnail}
             alt={video.title}
             className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-110"
+            loading="lazy"
+            decoding="async"
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           />
           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-300"></div>
           <div className="absolute bottom-3 right-3 bg-black/90 backdrop-blur-sm text-white text-xs font-medium px-2.5 py-1.5 rounded-lg shadow-lg">
@@ -66,4 +49,4 @@ export function VideoCard({ video }: VideoCardProps) {
       </div>
     </Link>
   )
-}
+})

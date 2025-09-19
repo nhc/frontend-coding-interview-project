@@ -1,17 +1,28 @@
-import { useParams, useNavigate } from "react-router-dom"
+import { useParams, useNavigate, Link } from "react-router-dom"
+import { lazy, Suspense, useCallback } from "react"
 import { VideoGrid } from "@/components/video-grid"
-import { VideoModal } from "@/components/video-modal"
+import { VideoSearch } from "@/components/video-search"
+import { VideoSort } from "@/components/video-sort"
 import { useVideos } from "@/hooks/use-videos"
+import { useVideoSearch } from "@/hooks/use-video-search"
+
+const VideoModal = lazy(() =>
+  import("@/components/video-modal").then(module => ({
+    default: module.VideoModal,
+  }))
+)
 
 export function HomePage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
   const { data: videos, isLoading, error } = useVideos()
+  const { filteredVideos, handleSearch, sortBy, sortOrder, handleSort } =
+    useVideoSearch(videos || [])
 
-  const handleCloseModal = () => {
+  const handleCloseModal = useCallback(() => {
     navigate("/")
-  }
+  }, [navigate])
 
   return (
     <div className="min-h-svh bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/40">
@@ -33,19 +44,55 @@ export function HomePage() {
                 </p>
               </div>
             </div>
+            <div className="flex items-center space-x-4">
+              <Link
+                to="/performance-test"
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+              >
+                Performance Test
+              </Link>
+            </div>
           </div>
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-8">
+        <VideoSearch videos={videos || []} onSearch={handleSearch} />
+
+        {filteredVideos.length > 0 && (
+          <div className="flex justify-between items-center mb-6">
+            <p className="text-sm text-gray-600">
+              Showing {filteredVideos.length} video
+              {filteredVideos.length !== 1 ? "s" : ""}
+            </p>
+            <VideoSort
+              sortBy={sortBy}
+              sortOrder={sortOrder}
+              onSortChange={handleSort}
+            />
+          </div>
+        )}
+
         <VideoGrid
-          videos={videos || []}
+          videos={filteredVideos}
           isLoading={isLoading}
           error={error}
         />
       </main>
 
-      {id && <VideoModal videoId={id} onClose={handleCloseModal} />}
+      {id && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
+              <div className="bg-white rounded-lg p-6 shadow-xl">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              </div>
+            </div>
+          }
+        >
+          <VideoModal videoId={id} onClose={handleCloseModal} />
+        </Suspense>
+      )}
     </div>
   )
 }
